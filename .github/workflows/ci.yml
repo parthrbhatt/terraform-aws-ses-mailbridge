@@ -25,6 +25,9 @@ jobs:
       - name: Format
         run: terraform fmt -check -recursive
 
+      - name: Package forwarder
+        run: cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+
       - name: Root module
         run: |
           terraform init -backend=false -input=false

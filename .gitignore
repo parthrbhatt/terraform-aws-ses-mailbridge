@@ -1,7 +1,6 @@
 .terraform/
 *.tfstate
 *.tfstate.*
-.terraform.lock.hcl
 crash.log
 crash.*.log
 override.tf
@@ -12,3 +11,4 @@ override.tf.json
 __pycache__/
 *.pyc
 modules/inbound/build/
+/build/

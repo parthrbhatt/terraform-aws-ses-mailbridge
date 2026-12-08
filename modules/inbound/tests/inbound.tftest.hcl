@@ -4,11 +4,12 @@ run "mail_off_with_no_mailboxes" {
   command = plan
 
   variables {
-    domain_name = "example.com"
-    mailboxes   = {}
-    bucket_name = "example-com-mail"
-    region      = "us-east-1"
-    account_id  = "123456789012"
+    domain_name  = "example.com"
+    mailboxes    = {}
+    bucket_name  = "example-com-mail"
+    region       = "us-east-1"
+    account_id   = "123456789012"
+    package_path = "tests/fixtures/package.zip"
   }
 
   assert {
@@ -32,7 +33,6 @@ run "mail_off_with_no_mailboxes" {
       && length(aws_ses_receipt_rule.forward) == 0
       && length(aws_sesv2_email_identity.forward_to) == 0
       && length(aws_route53_record.mail_mx) == 0
-      && length(data.archive_file.forwarder) == 0
     )
     error_message = "Every inbound resource has count 0 when there are no mailboxes."
   }
@@ -47,11 +47,12 @@ run "mail_off_without_a_bucket" {
   command = plan
 
   variables {
-    domain_name = "example.com"
-    mailboxes   = { hello = "owner@example.net" }
-    bucket_name = null
-    region      = "us-east-1"
-    account_id  = "123456789012"
+    domain_name  = "example.com"
+    mailboxes    = { hello = "owner@example.net" }
+    bucket_name  = null
+    region       = "us-east-1"
+    account_id   = "123456789012"
+    package_path = "tests/fixtures/package.zip"
   }
 
   assert {
@@ -64,12 +65,13 @@ run "mail_off_when_disabled" {
   command = plan
 
   variables {
-    domain_name = "example.com"
-    enabled     = false
-    mailboxes   = { hello = "owner@example.net" }
-    bucket_name = "example-com-mail"
-    region      = "us-east-1"
-    account_id  = "123456789012"
+    domain_name  = "example.com"
+    enabled      = false
+    mailboxes    = { hello = "owner@example.net" }
+    bucket_name  = "example-com-mail"
+    region       = "us-east-1"
+    account_id   = "123456789012"
+    package_path = "tests/fixtures/package.zip"
   }
 
   assert {
@@ -130,8 +132,8 @@ run "names_and_policy_pass_through" {
   }
 
   assert {
-    condition     = length(data.aws_region.current) == 0 && length(data.aws_caller_identity.current) == 0 && length(data.archive_file.forwarder) == 0
-    error_message = "Region, account, and a caller-supplied zip add no data sources."
+    condition     = length(data.aws_region.current) == 0 && length(data.aws_caller_identity.current) == 0
+    error_message = "Region and account inputs add no data sources."
   }
 
   assert {
@@ -338,7 +340,7 @@ run "mx_is_output_when_zone_is_null" {
   }
 }
 
-run "builtin_package_and_default_names" {
+run "default_names" {
   command = plan
 
   override_resource {
@@ -367,18 +369,13 @@ run "builtin_package_and_default_names" {
     account_id   = "123456789012"
     bucket_name  = "example-com-mail"
     mailboxes    = { hello = "owner@example.net" }
-    package_path = null
-  }
-
-  assert {
-    condition     = length(data.archive_file.forwarder) == 1
-    error_message = "A null package_path zips the forwarder source."
+    package_path = "tests/fixtures/package.zip"
   }
 
   assert {
     condition = (
-      aws_lambda_function.function[0].filename == data.archive_file.forwarder[0].output_path
-      && aws_lambda_function.function[0].source_code_hash == data.archive_file.forwarder[0].output_base64sha256
+      aws_lambda_function.function[0].filename == "tests/fixtures/package.zip"
+      && aws_lambda_function.function[0].source_code_hash == filebase64sha256("tests/fixtures/package.zip")
       && aws_lambda_function.function[0].function_name == "mail-forwarder"
       && aws_iam_role.mail_forwarder[0].name == "mail-forwarder"
       && aws_iam_role.mail_forwarder[0].path == "/"
@@ -390,7 +387,7 @@ run "builtin_package_and_default_names" {
       && aws_lambda_function.function[0].environment[0].variables["LOG_LEVEL"] == "INFO"
       && aws_lambda_function.function[0].environment[0].variables["MAIL_PREFIX"] == "inbound/"
     )
-    error_message = "Built-in packaging and the default names are wired through."
+    error_message = "The supplied zip and the default names are wired through."
   }
 
   assert {

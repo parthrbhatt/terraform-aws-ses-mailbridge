@@ -118,9 +118,8 @@ variable "log_group_name" {
 }
 
 variable "package_path" {
-  description = "Deployment zip. When set, filename and source_code_hash are this path and filebase64sha256 of it. Null zips modules/inbound/src instead."
+  description = "Deployment zip. The function filename is this path and source_code_hash is filebase64sha256 of it."
   type        = string
-  default     = null
 }
 
 variable "handler" {

@@ -56,6 +56,7 @@ module "inbound" {
   assume_role_policy       = data.aws_iam_policy_document.lambda_trust.json
   function_name            = "example-mail-forwarder"
   sender_name              = "Example"
+  package_path             = "${path.module}/../../build/forwarder.zip"
 }
 
 resource "aws_ses_active_receipt_rule_set" "mail" {

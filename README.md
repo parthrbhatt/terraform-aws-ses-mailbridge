@@ -50,6 +50,7 @@ module "inbound" {
   role_path                = "/example/"
   function_name            = "example-mail-forwarder"
   sender_name              = "Example"
+  package_path             = "${path.module}/../../build/forwarder.zip"
 }
 
 resource "aws_ses_active_receipt_rule_set" "mail" {
@@ -61,7 +62,11 @@ resource "aws_ses_active_receipt_rule_set" "mail" {
 
 A full root of the same shape is in [`examples/complete`](examples/complete).
 
-Leave `package_path` unset and the inbound module zips [`modules/inbound/src`](modules/inbound/src). To supply a zip you already build, set `package_path`. The function then uses that path and `filebase64sha256` of it, and the module does not build a zip.
+Build the forwarder zip, then pass it as `package_path`. The function `filename` is that path and `source_code_hash` is `filebase64sha256` of it.
+
+```bash
+cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+```
 
 ### Receipt rule set
 
@@ -100,7 +105,7 @@ The Lambda reads the raw message from `s3://<bucket>/<prefix><local>/<message id
 | `FORWARD_SENDER_NAME` | `sender_name` |
 | `LOG_LEVEL` | `log_level` (`INFO` by default) |
 
-The built-in zip expects this layout at its root:
+The zip root is `modules/inbound/src`:
 
 ```text
 mail_forwarder/handler.py
@@ -122,7 +127,6 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | --- | --- |
 | terraform | `>= 1.11.0, < 2.0.0` |
 | aws | `>= 6.62.0, < 7.0.0` |
-| archive | `>= 2.4.0, < 3.0.0` (inbound module, only when it builds the zip) |
 
 ## Inputs
 
@@ -160,6 +164,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | Name | Description | Type | Default | Required |
 | --- | --- | --- | --- | --- |
 | domain_name | Domain that receives mail. Recipients are `<local part>@<domain_name>`. | `string` | n/a | yes |
+| package_path | Deployment zip. The function filename is this path and `source_code_hash` is `filebase64sha256` of it. | `string` | n/a | yes |
 | abort_incomplete_multipart_days | Days after which incomplete multipart uploads in the mail bucket are aborted. | `number` | `1` | no |
 | account_id | Account ID used in receipt-rule ARNs, the identity ARN, and the log resource. Null reads the caller account. | `string` | `null` | no |
 | architectures | Lambda instruction set architectures. | `list(string)` | `["arm64"]` | no |
@@ -182,7 +187,6 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | mailboxes | Local part to forward-to address. Inbound resources are omitted when this map is empty. | `map(string)` | `{}` | no |
 | memory_mb | Forwarder memory in MB. | `number` | `256` | no |
 | object_key_prefix | Prefix for stored messages. Include the trailing slash. Receipt keys are `<prefix><local part>/`. | `string` | `"inbound/"` | no |
-| package_path | Deployment zip. When set, `filename` and `source_code_hash` are this path and `filebase64sha256` of it. Null zips `modules/inbound/src`. | `string` | `null` | no |
 | receipt_rule_enabled | Whether each receipt rule is enabled. | `bool` | `true` | no |
 | receipt_rule_name_prefix | Receipt rules are named `<prefix>-forward-<local part>` unless `receipt_rule_names` sets that local part. | `string` | `"mail"` | no |
 | receipt_rule_names | Optional exact receipt rule name for a local part. | `map(string)` | `{}` | no |
@@ -221,6 +225,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 `terraform test` uses `mock_provider "aws"` and does not call AWS. Pytest covers the forwarder.
 
 ```bash
+cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
 terraform init -backend=false
 terraform test
 terraform -chdir=modules/inbound init -backend=false
