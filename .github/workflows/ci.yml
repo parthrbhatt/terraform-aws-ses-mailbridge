@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Format
+        run: terraform fmt -check -recursive
+
+      - name: Root module
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+
+      - name: Inbound module
+        run: |
+          terraform -chdir=modules/inbound init -backend=false -input=false
+          terraform -chdir=modules/inbound validate
+          terraform -chdir=modules/inbound test
+
+      - name: Example
+        run: |
+          terraform -chdir=examples/complete init -backend=false -input=false
+          terraform -chdir=examples/complete validate
+
+      - name: Forwarder tests
+        run: |
+          python -m pip install pytest
+          python -m pytest
