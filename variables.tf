@@ -30,7 +30,7 @@ variable "mailboxes" {
 }
 
 variable "region" {
-  description = "Region embedded in MAIL FROM and DKIM record values. Null reads the caller region. Set it when adopting existing records so no data source is added."
+  description = "Region used in the custom MAIL FROM MX record (10 feedback-smtp.<region>.amazonses.com). Null reads the caller region. Set it when adopting existing records so no data source is added."
   type        = string
   default     = null
 }

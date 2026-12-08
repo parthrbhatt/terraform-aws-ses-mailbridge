@@ -321,6 +321,19 @@ def test_one_failed_target_is_retried_without_resending_the_other(stream):
     assert [sent["Source"] for sent in ses.sent] == [SENDER, SUPPORT]
 
 
+def test_a_cold_start_configuration_error_is_logged_then_raised(monkeypatch, capsys):
+    import mail_forwarder.handler as forwarder_module
+
+    forwarder_module._forwarder = None
+    monkeypatch.setattr(forwarder_module.os, "environ", {})
+    with pytest.raises(ConfigError):
+        forwarder_module.handler({}, None)
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [line["event"] for line in lines if line["event"] == "config_failed"] == ["config_failed"]
+    forwarder_module._forwarder = None
+    logging.getLogger().handlers.clear()
+
+
 def test_a_message_over_the_ses_limit_is_skipped(stream):
     key = ("mail-bucket-placeholder", "inbound/hello/abc123")
     s3 = MockS3({key: PLAIN}, lengths={key: 10 * 1024 * 1024 + 1})

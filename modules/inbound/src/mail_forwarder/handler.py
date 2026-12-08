@@ -201,6 +201,10 @@ def handler(event: Mapping[str, Any] | None, context: Any) -> dict[str, Any]:
     global _forwarder
     if _forwarder is None:
         configure(SERVICE)
-        _forwarder = Forwarder(os.environ, AwsClients())
+        try:
+            _forwarder = Forwarder(os.environ, AwsClients())
+        except Exception:
+            log.error("forwarder configuration failed", event="config_failed", exc_info=True)
+            raise
     with request_context(getattr(context, "aws_request_id", None) or "NA"):
         return _forwarder(event)

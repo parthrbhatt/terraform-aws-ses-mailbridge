@@ -67,7 +67,7 @@ A full root of the same shape is in [`examples/complete`](examples/complete).
 Build the forwarder zip, then pass it as `package_path`. The function `filename` is that path and `source_code_hash` is `filebase64sha256` of it.
 
 ```bash
-mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip . -x '*__pycache__*' '*.pyc'
 ```
 
 ### Receipt rule set
@@ -80,7 +80,7 @@ Set `chain_receipt_rules` to chain rules with `after` in lexicographic order of 
 
 `verify_forward_to` (default true) creates an SES identity for each forward-to address. Set it false to skip those identities.
 
-Mailbox keys must match `^[a-z0-9][a-z0-9.-]{0,31}$`. Values must be email addresses. `package_path` may be null only while mail is off (`enabled` is false or `mailboxes` is empty).
+Mailbox keys must match `^[a-z0-9][a-z0-9.-]{0,31}$`. Values must be email addresses. `package_path` may be null while mail is off (`enabled` is false, `mailboxes` is empty, or `bucket_name` is null).
 
 ### DNS
 
@@ -193,7 +193,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | mailboxes | Local part to forward-to address. Inbound resources are omitted when this map is empty. | `map(string)` | `{}` | no |
 | memory_mb | Forwarder memory in MB. | `number` | `256` | no |
 | object_key_prefix | Prefix for stored messages. Include the trailing slash. Receipt keys are `<prefix><local part>/`. | `string` | `"inbound/"` | no |
-| package_path | Deployment zip. Filename is this path and `source_code_hash` is `filebase64sha256` of it. Required when `enabled` is true and `mailboxes` is not empty. | `string` | `null` | no |
+| package_path | Deployment zip. Filename is this path and `source_code_hash` is `filebase64sha256` of it. Required when `enabled` is true, `mailboxes` is not empty, and `bucket_name` is set. | `string` | `null` | no |
 | receipt_rule_enabled | Whether each receipt rule is enabled. | `bool` | `true` | no |
 | receipt_rule_name_prefix | Receipt rules are named `<prefix>-forward-<local part>` unless `receipt_rule_names` sets that local part. | `string` | `"mail"` | no |
 | receipt_rule_names | Optional exact receipt rule name for a local part. | `map(string)` | `{}` | no |
@@ -233,7 +233,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 `terraform test` uses `mock_provider "aws"` and does not call AWS. Pytest covers the forwarder.
 
 ```bash
-mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip . -x '*__pycache__*' '*.pyc'
 terraform init -backend=false
 terraform test
 terraform -chdir=modules/inbound init -backend=false

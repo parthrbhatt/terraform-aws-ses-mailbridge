@@ -126,13 +126,13 @@ variable "log_group_name" {
 }
 
 variable "package_path" {
-  description = "Deployment zip. The function filename is this path and source_code_hash is filebase64sha256 of it. Required when enabled is true and mailboxes is not empty; null is accepted while inbound mail is off."
+  description = "Deployment zip. The function filename is this path and source_code_hash is filebase64sha256 of it. Required when enabled is true, mailboxes is not empty, and bucket_name is set; null is accepted while inbound mail is off."
   type        = string
   default     = null
 
   validation {
-    condition     = var.package_path != null || !var.enabled || length(var.mailboxes) == 0
-    error_message = "Set package_path to the forwarder zip when inbound mail is enabled and mailboxes is not empty."
+    condition     = var.package_path != null || !var.enabled || length(var.mailboxes) == 0 || var.bucket_name == null
+    error_message = "Set package_path to the forwarder zip when inbound mail is enabled, mailboxes is not empty, and bucket_name is set."
   }
 }
 

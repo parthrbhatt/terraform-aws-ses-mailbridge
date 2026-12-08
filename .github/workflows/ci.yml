@@ -2,6 +2,7 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -26,7 +27,7 @@ jobs:
         run: terraform fmt -check -recursive
 
       - name: Package forwarder
-        run: mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+        run: mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip . -x '*__pycache__*' '*.pyc'
 
       - name: Root module
         run: |

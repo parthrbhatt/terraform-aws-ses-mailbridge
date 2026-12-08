@@ -46,12 +46,11 @@ run "mail_off_without_a_bucket" {
   command = plan
 
   variables {
-    domain_name  = "example.com"
-    mailboxes    = { hello = "owner@example.net" }
-    bucket_name  = null
-    region       = "us-east-1"
-    account_id   = "123456789012"
-    package_path = "tests/fixtures/package.zip"
+    domain_name = "example.com"
+    mailboxes   = { hello = "owner@example.net" }
+    bucket_name = null
+    region      = "us-east-1"
+    account_id  = "123456789012"
   }
 
   assert {
