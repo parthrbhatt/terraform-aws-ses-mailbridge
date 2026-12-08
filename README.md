@@ -65,7 +65,7 @@ A full root of the same shape is in [`examples/complete`](examples/complete).
 Build the forwarder zip, then pass it as `package_path`. The function `filename` is that path and `source_code_hash` is `filebase64sha256` of it.
 
 ```bash
-cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
 ```
 
 ### Receipt rule set
@@ -225,7 +225,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 `terraform test` uses `mock_provider "aws"` and does not call AWS. Pytest covers the forwarder.
 
 ```bash
-cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
+mkdir -p build && cd modules/inbound/src && zip -r ../../../build/forwarder.zip .
 terraform init -backend=false
 terraform test
 terraform -chdir=modules/inbound init -backend=false
