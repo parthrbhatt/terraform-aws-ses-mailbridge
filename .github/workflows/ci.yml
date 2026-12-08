@@ -30,19 +30,19 @@ jobs:
 
       - name: Root module
         run: |
-          terraform init -backend=false -input=false
+          terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
           terraform test
 
       - name: Inbound module
         run: |
-          terraform -chdir=modules/inbound init -backend=false -input=false
+          terraform -chdir=modules/inbound init -backend=false -input=false -lockfile=readonly
           terraform -chdir=modules/inbound validate
           terraform -chdir=modules/inbound test
 
       - name: Example
         run: |
-          terraform -chdir=examples/complete init -backend=false -input=false
+          terraform -chdir=examples/complete init -backend=false -input=false -lockfile=readonly
           terraform -chdir=examples/complete validate
 
       - name: Forwarder tests
