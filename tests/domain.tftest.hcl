@@ -258,3 +258,14 @@ run "record_values_pass_through" {
     error_message = "TTL, MAIL FROM domain, and record values are the ones passed in."
   }
 }
+
+run "mailbox_keys_must_be_lowercase_local_parts" {
+  command = plan
+
+  variables {
+    domain_name = "example.com"
+    mailboxes   = { Hello = "not-an-email" }
+  }
+
+  expect_failures = [var.mailboxes]
+}

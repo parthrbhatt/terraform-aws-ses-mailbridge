@@ -20,6 +20,8 @@ resource "aws_lambda_function" "function" {
   timeout                        = var.timeout_seconds
   reserved_concurrent_executions = var.reserved_concurrency
 
+  depends_on = [aws_iam_role_policy.mail_forwarder]
+
   logging_config {
     log_format = "JSON"
     log_group  = aws_cloudwatch_log_group.function[0].name

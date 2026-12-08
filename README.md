@@ -51,6 +51,8 @@ module "inbound" {
   function_name            = "example-mail-forwarder"
   sender_name              = "Example"
   package_path             = "${path.module}/../../build/forwarder.zip"
+  chain_receipt_rules      = false
+  verify_forward_to        = true
 }
 
 resource "aws_ses_active_receipt_rule_set" "mail" {
@@ -74,7 +76,11 @@ SES allows one active receipt rule set per account and region. Activating a seco
 
 `inbound` only adds rules to `rule_set_name`. Pass the `rule_set_name` attribute of your `aws_ses_receipt_rule_set` so the rules wait for the set. The bucket policy and the Lambda permission use the rule ARN computed from the region, account, rule set name, and rule name. They do not read the rule resource, so the policy does not cycle on the rule.
 
-Rules are chained with `after` in lexicographic order of the mailbox local parts. The first rule has no `after`.
+Set `chain_receipt_rules` to chain rules with `after` in lexicographic order of the local parts. The first rule's `after` stays null. Leave it false on a new stack: the rules are created in parallel, so a fresh multi-mailbox apply can fail with `RuleDoesNotExist` while a later rule still points at one that does not exist yet. An existing chain must set `chain_receipt_rules` to true so `after` stays as it is.
+
+`verify_forward_to` (default true) creates an SES identity for each forward-to address. Set it false to skip those identities.
+
+Mailbox keys must match `^[a-z0-9][a-z0-9.-]{0,31}$`. Values must be email addresses. `package_path` may be null only while mail is off (`enabled` is false or `mailboxes` is empty).
 
 ### DNS
 
@@ -164,12 +170,12 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | Name | Description | Type | Default | Required |
 | --- | --- | --- | --- | --- |
 | domain_name | Domain that receives mail. Recipients are `<local part>@<domain_name>`. | `string` | n/a | yes |
-| package_path | Deployment zip. The function filename is this path and `source_code_hash` is `filebase64sha256` of it. | `string` | n/a | yes |
 | abort_incomplete_multipart_days | Days after which incomplete multipart uploads in the mail bucket are aborted. | `number` | `1` | no |
 | account_id | Account ID used in receipt-rule ARNs, the identity ARN, and the log resource. Null reads the caller account. | `string` | `null` | no |
 | architectures | Lambda instruction set architectures. | `list(string)` | `["arm64"]` | no |
 | assume_role_policy | Trust policy JSON for the forwarder role. | `string` | Lambda service trust | no |
 | bucket_name | Name of the S3 bucket that stores raw inbound messages. Null leaves every inbound resource uncreated. | `string` | `null` | no |
+| chain_receipt_rules | Chain receipt rules with `after` in sorted local-part order. False avoids a create race on a fresh multi-mailbox apply. | `bool` | `false` | no |
 | denied_principal_arns | Principal ARN patterns denied `s3:*` on the mail bucket. Empty omits that statement. Order is preserved. | `list(string)` | `[]` | no |
 | denied_principal_sid | Sid of the statement created from `denied_principal_arns`. | `string` | `"DenyPrincipalArns"` | no |
 | dns_ttl | TTL of the inbound MX record. | `number` | `300` | no |
@@ -187,6 +193,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | mailboxes | Local part to forward-to address. Inbound resources are omitted when this map is empty. | `map(string)` | `{}` | no |
 | memory_mb | Forwarder memory in MB. | `number` | `256` | no |
 | object_key_prefix | Prefix for stored messages. Include the trailing slash. Receipt keys are `<prefix><local part>/`. | `string` | `"inbound/"` | no |
+| package_path | Deployment zip. Filename is this path and `source_code_hash` is `filebase64sha256` of it. Required when `enabled` is true and `mailboxes` is not empty. | `string` | `null` | no |
 | receipt_rule_enabled | Whether each receipt rule is enabled. | `bool` | `true` | no |
 | receipt_rule_name_prefix | Receipt rules are named `<prefix>-forward-<local part>` unless `receipt_rule_names` sets that local part. | `string` | `"mail"` | no |
 | receipt_rule_names | Optional exact receipt rule name for a local part. | `map(string)` | `{}` | no |
@@ -202,6 +209,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | sender_name | Display name set on `FORWARD_SENDER_NAME`. | `string` | `"Mail"` | no |
 | timeout_seconds | Forwarder timeout in seconds. | `number` | `30` | no |
 | tls_policy | TLS policy of each receipt rule. | `string` | `"Require"` | no |
+| verify_forward_to | Create an SES email identity for each forward-to address. | `bool` | `true` | no |
 | zone_id | Route 53 hosted zone ID for the inbound MX record. Null skips record creation. | `string` | `null` | no |
 
 ### inbound outputs

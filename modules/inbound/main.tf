@@ -12,7 +12,7 @@ locals {
   account_id = var.account_id != null ? var.account_id : data.aws_caller_identity.current[0].account_id
 
   local_parts = local.active ? sort(keys(var.mailboxes)) : []
-  forward_tos = local.active ? toset(values(var.mailboxes)) : toset([])
+  forward_tos = local.active && var.verify_forward_to ? toset(values(var.mailboxes)) : toset([])
   addresses   = [for local_part in local.local_parts : "${local_part}@${var.domain_name}"]
 
   rule_names = {

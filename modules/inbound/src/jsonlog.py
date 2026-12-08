@@ -3,6 +3,7 @@
 import contextvars
 import json
 import logging
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -11,7 +12,26 @@ from typing import Any, TextIO
 _service: contextvars.ContextVar[str | None] = contextvars.ContextVar("service", default=None)
 _request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
 
-_FIELDS = ("what", "status", "who", "channel", "latency_ms")
+_FIELDS = (
+    "what",
+    "status",
+    "who",
+    "channel",
+    "latency_ms",
+    "message_id",
+    "local",
+    "content_length",
+    "limit",
+    "error_type",
+)
+
+_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
+}
 
 
 class _Formatter(logging.Formatter):
@@ -34,12 +54,12 @@ class _Formatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
-def configure(service: str, *, clock: Any = None, stream: TextIO | None = None) -> None:
-    del clock
+def configure(service: str, *, stream: TextIO | None = None) -> None:
     _service.set(service)
+    level_name = str(os.environ.get("LOG_LEVEL", "INFO")).strip().upper()
     root = logging.getLogger()
     root.handlers.clear()
-    root.setLevel(logging.INFO)
+    root.setLevel(_LEVELS.get(level_name, logging.INFO))
     handler = logging.StreamHandler(stream if stream is not None else sys.stdout)
     handler.setFormatter(_Formatter())
     root.addHandler(handler)
@@ -48,6 +68,9 @@ def configure(service: str, *, clock: Any = None, stream: TextIO | None = None) 
 class _Logger:
     def __init__(self, logger: logging.Logger) -> None:
         self._logger = logger
+
+    def warning(self, message: str, *, event: str | None = None, **fields: Any) -> None:
+        self._logger.warning(message, extra={"event": event or "log", **fields})
 
     def error(self, message: str, *, event: str | None = None, exc_info: bool = False, **fields: Any) -> None:
         self._logger.error(message, exc_info=exc_info, extra={"event": event or "log", **fields})

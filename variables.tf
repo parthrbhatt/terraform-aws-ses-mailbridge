@@ -16,9 +16,17 @@ variable "enabled" {
 }
 
 variable "mailboxes" {
-  description = "Local part to forward-to address. Domain resources are created only when this map is non-empty and enabled is true."
+  description = "Local part to forward-to address. Domain resources are created only when this map is non-empty and enabled is true. Keys must match ^[a-z0-9][a-z0-9.-]{0,31}$ and values must be email addresses."
   type        = map(string)
   default     = {}
+
+  validation {
+    condition = alltrue([
+      for local_part, address in var.mailboxes :
+      can(regex("^[a-z0-9][a-z0-9.-]{0,31}$", local_part)) && can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", address))
+    ])
+    error_message = "Mailbox keys must be lowercase local parts matching ^[a-z0-9][a-z0-9.-]{0,31}$ and values must be email addresses."
+  }
 }
 
 variable "region" {

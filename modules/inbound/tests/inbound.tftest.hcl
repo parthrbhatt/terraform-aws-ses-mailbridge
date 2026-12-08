@@ -4,12 +4,11 @@ run "mail_off_with_no_mailboxes" {
   command = plan
 
   variables {
-    domain_name  = "example.com"
-    mailboxes    = {}
-    bucket_name  = "example-com-mail"
-    region       = "us-east-1"
-    account_id   = "123456789012"
-    package_path = "tests/fixtures/package.zip"
+    domain_name = "example.com"
+    mailboxes   = {}
+    bucket_name = "example-com-mail"
+    region      = "us-east-1"
+    account_id  = "123456789012"
   }
 
   assert {
@@ -127,8 +126,10 @@ run "names_and_policy_pass_through" {
       "arn:aws:iam::123456789012:role/ci/*",
       "arn:aws:iam::123456789012:role/service/*",
     ]
-    retention_days    = 14
-    object_key_prefix = "inbound/"
+    retention_days      = 14
+    object_key_prefix   = "inbound/"
+    chain_receipt_rules = true
+    verify_forward_to   = true
   }
 
   assert {
@@ -386,6 +387,8 @@ run "default_names" {
       && aws_lambda_function.function[0].environment[0].variables["FORWARD_SENDER_NAME"] == "Mail"
       && aws_lambda_function.function[0].environment[0].variables["LOG_LEVEL"] == "INFO"
       && aws_lambda_function.function[0].environment[0].variables["MAIL_PREFIX"] == "inbound/"
+      && aws_ses_receipt_rule.forward["hello"].after == null
+      && length(aws_sesv2_email_identity.forward_to) == 1
     )
     error_message = "The supplied zip and the default names are wired through."
   }
@@ -420,4 +423,73 @@ run "exact_rule_name_override" {
     )
     error_message = "An explicit rule name and log group replace the generated ones."
   }
+}
+
+run "unchained_rules_and_unverified_forwarding" {
+  command = plan
+
+  override_resource {
+    target          = aws_s3_bucket.mail
+    override_during = plan
+
+    values = {
+      arn    = "arn:aws:s3:::example-com-mail"
+      bucket = "example-com-mail"
+      id     = "example-com-mail"
+    }
+  }
+
+  variables {
+    domain_name       = "example.com"
+    region            = "us-east-1"
+    account_id        = "123456789012"
+    bucket_name       = "example-com-mail"
+    mailboxes         = { hello = "owner@example.net", support = "desk@example.net" }
+    package_path      = "tests/fixtures/package.zip"
+    verify_forward_to = false
+  }
+
+  assert {
+    condition     = length(aws_sesv2_email_identity.forward_to) == 0
+    error_message = "Forward-to identities are omitted when verify_forward_to is false."
+  }
+
+  assert {
+    condition     = aws_ses_receipt_rule.forward["hello"].after == null && aws_ses_receipt_rule.forward["support"].after == null
+    error_message = "Receipt rules are not chained unless chain_receipt_rules is true."
+  }
+
+  assert {
+    condition     = jsonencode(jsondecode(aws_iam_role_policy.mail_forwarder[0].policy).Statement[1].Resource) == jsonencode(["arn:aws:ses:us-east-1:123456789012:identity/example.com"])
+    error_message = "Without forward-to identities the send policy only names the domain identity."
+  }
+}
+
+run "package_path_is_required_when_mail_is_on" {
+  command = plan
+
+  variables {
+    domain_name = "example.com"
+    region      = "us-east-1"
+    account_id  = "123456789012"
+    bucket_name = "example-com-mail"
+    mailboxes   = { hello = "owner@example.net" }
+  }
+
+  expect_failures = [var.package_path]
+}
+
+run "mailbox_keys_must_be_lowercase_local_parts" {
+  command = plan
+
+  variables {
+    domain_name  = "example.com"
+    region       = "us-east-1"
+    account_id   = "123456789012"
+    bucket_name  = "example-com-mail"
+    package_path = "tests/fixtures/package.zip"
+    mailboxes    = { Hello = "not-an-email" }
+  }
+
+  expect_failures = [var.mailboxes]
 }

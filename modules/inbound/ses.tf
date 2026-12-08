@@ -24,7 +24,7 @@ resource "aws_ses_receipt_rule" "forward" {
   enabled       = var.receipt_rule_enabled
   scan_enabled  = var.scan_enabled
   tls_policy    = var.tls_policy
-  after         = local.previous[each.key] == null ? null : local.rule_names[local.previous[each.key]]
+  after         = var.chain_receipt_rules && local.previous[each.key] != null ? local.rule_names[local.previous[each.key]] : null
 
   s3_action {
     position          = 1

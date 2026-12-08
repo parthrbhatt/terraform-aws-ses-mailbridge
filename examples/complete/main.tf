@@ -57,6 +57,8 @@ module "inbound" {
   function_name            = "example-mail-forwarder"
   sender_name              = "Example"
   package_path             = "${path.module}/../../build/forwarder.zip"
+  chain_receipt_rules      = false
+  verify_forward_to        = true
 }
 
 resource "aws_ses_active_receipt_rule_set" "mail" {

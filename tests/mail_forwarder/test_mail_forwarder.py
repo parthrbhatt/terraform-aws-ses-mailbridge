@@ -116,20 +116,29 @@ class MockBody:
 
 
 class MockS3:
-    def __init__(self, objects: dict[tuple[str, str], bytes]) -> None:
+    def __init__(
+        self,
+        objects: dict[tuple[str, str], bytes],
+        lengths: dict[tuple[str, str], int] | None = None,
+    ) -> None:
         self.objects = objects
+        self.lengths = lengths or {}
         self.reads: list[tuple[str, str]] = []
 
     def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
         self.reads.append((Bucket, Key))
-        return {"Body": MockBody(self.objects[(Bucket, Key)])}
+        data = self.objects[(Bucket, Key)]
+        return {"Body": MockBody(data), "ContentLength": self.lengths.get((Bucket, Key), len(data))}
 
 
 class MockSes:
-    def __init__(self) -> None:
+    def __init__(self, fail_sources: set[str] | None = None) -> None:
+        self.fail_sources = fail_sources if fail_sources is not None else set()
         self.sent: list[dict[str, Any]] = []
 
     def send_raw_email(self, **request: Any) -> dict[str, str]:
+        if request["Source"] in self.fail_sources:
+            raise RuntimeError("ses down")
         self.sent.append(request)
         return {"MessageId": "sent-1"}
 
@@ -168,7 +177,7 @@ def ses_event(
 @pytest.fixture
 def stream():
     out = io.StringIO()
-    configure("mail-forwarder", clock=MockClock(), stream=out)
+    configure("mail-forwarder", stream=out)
     yield out
     logging.getLogger().handlers.clear()
 
@@ -278,3 +287,52 @@ def test_logs_carry_no_addresses_or_content(stream):
     text = stream.getvalue()
     for value in ("example.net", "example.org", FORWARD_TO, SUPPORT_TO, "Hello there", "Subject"):
         assert value not in text
+
+
+def test_one_failed_target_is_retried_without_resending_the_other(stream):
+    s3 = MockS3(stored("hello", "support"))
+    ses = MockSes(fail_sources={SUPPORT})
+    forward = Forwarder(ENV, MockAws(s3, ses), clock=MockClock())
+    event = ses_event(recipients=[SENDER, SUPPORT])
+    with pytest.raises(RuntimeError, match="ses down"):
+        forward(event)
+    assert [sent["Source"] for sent in ses.sent] == [SENDER]
+    assert s3.reads == [
+        ("mail-bucket-placeholder", "inbound/hello/abc123"),
+        ("mail-bucket-placeholder", "inbound/support/abc123"),
+    ]
+    lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+    failed = [line for line in lines if line["event"] == "forward_target_failed"]
+    assert [(line["local"], line["message_id"], line["error_type"]) for line in failed] == [
+        ("support", "abc123", "RuntimeError")
+    ]
+    text = stream.getvalue()
+    for value in (FORWARD_TO, SUPPORT_TO, "Hello there"):
+        assert value not in text
+
+    with pytest.raises(RuntimeError, match="ses down"):
+        forward(event)
+    assert [sent["Source"] for sent in ses.sent] == [SENDER]
+    assert s3.reads[-1] == ("mail-bucket-placeholder", "inbound/support/abc123")
+    assert s3.reads.count(("mail-bucket-placeholder", "inbound/hello/abc123")) == 1
+
+    ses.fail_sources.clear()
+    assert forward(event) == {"statuses": ["ok"]}
+    assert [sent["Source"] for sent in ses.sent] == [SENDER, SUPPORT]
+
+
+def test_a_message_over_the_ses_limit_is_skipped(stream):
+    key = ("mail-bucket-placeholder", "inbound/hello/abc123")
+    s3 = MockS3({key: PLAIN}, lengths={key: 10 * 1024 * 1024 + 1})
+    ses = MockSes()
+    forward = Forwarder(ENV, MockAws(s3, ses), clock=MockClock())
+    assert forward(ses_event()) == {"statuses": ["skipped"]}
+    assert ses.sent == []
+    lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+    [warning] = [line for line in lines if line["event"] == "forward_too_large"]
+    assert warning["local"] == "hello"
+    assert warning["message_id"] == "abc123"
+    assert warning["content_length"] == 10 * 1024 * 1024 + 1
+    assert warning["limit"] == 10 * 1024 * 1024
+    assert FORWARD_TO not in stream.getvalue()
+    assert "Hello there" not in stream.getvalue()

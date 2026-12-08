@@ -6,7 +6,8 @@ to the address in `MAILBOXES`. A recipient that is not in the map is not forward
 SES marked as spam or a virus stays in the bucket and is not sent.
 
 Environment: `MAIL_BUCKET`, `MAIL_PREFIX`, `MAIL_DOMAIN`, `MAILBOXES` (JSON object of local
-part to forward address), `FORWARD_SENDER_NAME`, `LOG_LEVEL`.
+part to forward address), `FORWARD_SENDER_NAME`, `LOG_LEVEL`. `SEND_RAW_EMAIL_LIMIT` is an
+optional byte cap (default 10 MiB, the SES SendRawEmail limit) and is not set by the module.
 """
 
 import json
@@ -27,6 +28,20 @@ MESSAGE_ID = re.compile(r"^[A-Za-z0-9-]{1,128}$")
 LOCAL_PART = re.compile(r"^[a-z0-9][a-z0-9.-]{0,31}$")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 FAILED = "FAIL"
+SEND_RAW_EMAIL_LIMIT_BYTES = 10 * 1024 * 1024
+
+
+def _send_limit(environ: Mapping[str, str]) -> int:
+    raw = str(environ.get("SEND_RAW_EMAIL_LIMIT", "")).strip()
+    if raw == "":
+        return SEND_RAW_EMAIL_LIMIT_BYTES
+    try:
+        value = int(raw)
+    except ValueError:
+        return SEND_RAW_EMAIL_LIMIT_BYTES
+    if value <= 0:
+        return SEND_RAW_EMAIL_LIMIT_BYTES
+    return value
 
 
 def _mailboxes(raw: str) -> dict[str, str]:
@@ -58,6 +73,8 @@ class Forwarder:
         self._domain = setting(environ, "MAIL_DOMAIN").strip().lower()
         self._mailboxes = _mailboxes(setting(environ, "MAILBOXES"))
         self._sender_name = setting(environ, "FORWARD_SENDER_NAME")
+        self._limit = _send_limit(environ)
+        self._sent: set[tuple[str, str]] = set()
         self._aws = aws
         self._clock = clock or SystemClock()
 
@@ -92,17 +109,68 @@ class Forwarder:
         targets = self._targets(receipt)
         if not targets:
             return "refused"
+        sent = False
+        skipped = False
+        failures: list[Exception] = []
         for local, forward_to in targets:
-            sender = f"{local}@{self._domain}"
-            stored = self._aws.client("s3").get_object(
-                Bucket=self._bucket, Key=f"{self._prefix}{local}/{message_id}"
-            )
-            raw = stored["Body"].read()
-            forwarded = rewrite(raw, sender=sender, sender_name=self._sender_name)
-            self._aws.client("ses").send_raw_email(
-                Source=sender, Destinations=[forward_to], RawMessage={"Data": forwarded}
-            )
+            if (message_id, local) in self._sent:
+                sent = True
+                continue
+            try:
+                if self._deliver(message_id, local, forward_to):
+                    self._sent.add((message_id, local))
+                    sent = True
+                else:
+                    skipped = True
+            except Exception as error:
+                log.error(
+                    "forwarding failed",
+                    event="forward_target_failed",
+                    message_id=message_id,
+                    local=local,
+                    error_type=type(error).__name__,
+                )
+                failures.append(error)
+        if failures:
+            raise failures[0]
+        if sent:
+            return "ok"
+        if skipped:
+            return "skipped"
         return "ok"
+
+    def _deliver(self, message_id: str, local: str, forward_to: str) -> bool:
+        sender = f"{local}@{self._domain}"
+        stored = self._aws.client("s3").get_object(
+            Bucket=self._bucket, Key=f"{self._prefix}{local}/{message_id}"
+        )
+        length = stored.get("ContentLength")
+        if length is not None and int(length) > self._limit:
+            log.warning(
+                "message is too large to forward",
+                event="forward_too_large",
+                message_id=message_id,
+                local=local,
+                content_length=int(length),
+                limit=self._limit,
+            )
+            return False
+        raw = stored["Body"].read()
+        if length is None and len(raw) > self._limit:
+            log.warning(
+                "message is too large to forward",
+                event="forward_too_large",
+                message_id=message_id,
+                local=local,
+                content_length=len(raw),
+                limit=self._limit,
+            )
+            return False
+        forwarded = rewrite(raw, sender=sender, sender_name=self._sender_name)
+        self._aws.client("ses").send_raw_email(
+            Source=sender, Destinations=[forward_to], RawMessage={"Data": forwarded}
+        )
+        return True
 
     def __call__(self, event: Mapping[str, Any] | None) -> dict[str, Any]:
         statuses: list[str] = []

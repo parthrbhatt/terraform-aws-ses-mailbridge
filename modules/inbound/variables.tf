@@ -16,9 +16,17 @@ variable "enabled" {
 }
 
 variable "mailboxes" {
-  description = "Local part to forward-to address. Inbound resources are omitted when this map is empty."
+  description = "Local part to forward-to address. Inbound resources are omitted when this map is empty. Keys must match ^[a-z0-9][a-z0-9.-]{0,31}$ and values must be email addresses."
   type        = map(string)
   default     = {}
+
+  validation {
+    condition = alltrue([
+      for local_part, address in var.mailboxes :
+      can(regex("^[a-z0-9][a-z0-9.-]{0,31}$", local_part)) && can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", address))
+    ])
+    error_message = "Mailbox keys must be lowercase local parts matching ^[a-z0-9][a-z0-9.-]{0,31}$ and values must be email addresses."
+  }
 }
 
 variable "region" {
@@ -118,8 +126,14 @@ variable "log_group_name" {
 }
 
 variable "package_path" {
-  description = "Deployment zip. The function filename is this path and source_code_hash is filebase64sha256 of it."
+  description = "Deployment zip. The function filename is this path and source_code_hash is filebase64sha256 of it. Required when enabled is true and mailboxes is not empty; null is accepted while inbound mail is off."
   type        = string
+  default     = null
+
+  validation {
+    condition     = var.package_path != null || !var.enabled || length(var.mailboxes) == 0
+    error_message = "Set package_path to the forwarder zip when inbound mail is enabled and mailboxes is not empty."
+  }
 }
 
 variable "handler" {
@@ -202,6 +216,18 @@ variable "lambda_permission_statement_prefix" {
 
 variable "receipt_rule_enabled" {
   description = "Whether each receipt rule is enabled."
+  type        = bool
+  default     = true
+}
+
+variable "chain_receipt_rules" {
+  description = "Set after so each receipt rule follows the previous one in sorted local-part order. The first rule's after stays null. Leave this false for a new stack: SES creates for_each rules in parallel, so a fresh multi-mailbox apply can fail with RuleDoesNotExist when chaining is on. Set true to keep rules that are already chained."
+  type        = bool
+  default     = false
+}
+
+variable "verify_forward_to" {
+  description = "Create an SES email identity for each forward-to address so SES can verify it. Set false to skip those identities."
   type        = bool
   default     = true
 }
