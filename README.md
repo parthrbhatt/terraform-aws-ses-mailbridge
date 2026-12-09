@@ -1,8 +1,8 @@
 # terraform-aws-ses-mailbridge
 
-Receive and send email on your own domain with Amazon SES, bridged to the inbox you already use.
+Receive email on your own domain with Amazon SES and forward it to the inbox you already use. The domain is set up and verified for sending through SES.
 
-This module proves the domain to Amazon SES and publishes the DNS that makes that proof hold. The [`inbound`](modules/inbound) module stores each message, then forwards it to an inbox you already read. Sending from the domain is planned as a separate module and is not in this release.
+This module proves the domain to Amazon SES and publishes the DNS that makes that proof hold. The [`inbound`](modules/inbound) module stores each message, then forwards it to an inbox you already read.
 
 ## Usage
 
