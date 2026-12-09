@@ -162,6 +162,7 @@ Receiving and forwarding is this release. Sending as the domain's own addresses,
 | dkim_tokens | Easy DKIM tokens. Empty when mail is off. |
 | domain_identity_arn | ARN of the SES domain identity, or null when mail is off. |
 | mail_from_domain | Custom MAIL FROM domain. |
+| verified_for_sending_status | Whether the SES domain identity is verified for sending, or null when mail is off. |
 
 ## Modules
 

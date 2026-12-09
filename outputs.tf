@@ -8,6 +8,11 @@ output "domain_identity_arn" {
   value       = local.active ? aws_sesv2_email_identity.domain[0].arn : null
 }
 
+output "verified_for_sending_status" {
+  description = "Whether the SES domain identity is verified for sending, or null when mail is off."
+  value       = local.active ? aws_sesv2_email_identity.domain[0].verified_for_sending_status : null
+}
+
 output "mail_from_domain" {
   description = "Custom MAIL FROM domain."
   value       = local.mail_from_domain
