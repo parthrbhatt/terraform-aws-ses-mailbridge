@@ -127,6 +127,85 @@ The handler is `mail_forwarder.handler.handler`. The runtime is `python3.14`.
 
 Receiving and forwarding is this release. Sending as the domain's own addresses, including an IAM user for SMTP, is planned as `modules/outbound`.
 
+To send as a mailbox today, set up SMTP by hand: see [Replying as a mailbox](#replying-as-a-mailbox-smtp-send-as).
+
+## Replying as a mailbox (SMTP send-as)
+
+Forwarded mail lands in your personal inbox. To reply as `hello@example.com` from Gmail, send through the SES SMTP endpoint with credentials you create by hand. Neither module creates an IAM user for this. The forwarder role from `inbound` is separate; do not reuse it.
+
+### Create the IAM user
+
+Check that `verified_for_sending_status` is true. Then create a dedicated IAM user, used only for sending, and attach this policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ses:SendRawEmail",
+      "Resource": "arn:aws:ses:<region>:<account-id>:identity/example.com",
+      "Condition": {
+        "StringEquals": {
+          "ses:FromAddress": "hello@example.com"
+        }
+      }
+    }
+  ]
+}
+```
+
+`Resource` is the root module's `domain_identity_arn`. It covers the whole domain, so the `ses:FromAddress` condition is what limits the user to one mailbox.
+
+In the IAM console, open the user, go to **Security credentials**, and create an access key. The secret is shown only once.
+
+Prefer this over the SES console's **Create SMTP credentials** button, which creates a new IAM user allowed to send as any address.
+
+### Derive the SMTP password
+
+The SMTP username is the access key ID. The SMTP password is not the secret key. It is derived from the secret, per region, with [AWS's documented SigV4 method](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html).
+
+Replace `<region>` with the region of the domain identity, such as `ap-southeast-2`. The snippet prompts for the secret without echoing it, then prints the SMTP password:
+
+```bash
+python3 -c 'import hmac,hashlib,base64,getpass
+s=getpass.getpass("Secret: ");k=("AWS4"+s).encode()
+for m in ["11111111","<region>","ses","aws4_request","SendRawEmail"]: k=hmac.new(k,m.encode(),hashlib.sha256).digest()
+print(base64.b64encode(b"\x04"+k).decode())'
+```
+
+Store the key ID and the SMTP password in a password manager. Do not keep the raw secret.
+
+### Set up Gmail
+
+1. In Gmail, open **Settings > Accounts and Import > Send mail as > Add another email address**.
+2. Enter the mailbox name and address, and untick **Treat as an alias**.
+3. Set the SMTP server to `email-smtp.<region>.amazonaws.com`, port 587, with TLS. Use the same region as the domain identity. Enter the SMTP username and password.
+4. The confirmation mail is sent to the mailbox and arrives through the forwarder. Click its link or enter the code.
+5. On the same settings page, choose **Reply from the same address the message was sent to**.
+
+iPhone Mail does not use Gmail send-as addresses, so a reply from it exposes your personal address. Reply from the Gmail app or Gmail on the web.
+
+### Known issues
+
+**Sandbox.** While the SES account is in the sandbox, sending to an unverified recipient fails even when the credentials are correct:
+
+```text
+554 Access denied ... not authorized to perform 'ses:SendRawEmail' on resource '...identity/<recipient>'
+```
+
+SES also authorizes against the recipient identity there. Do not loosen the policy. [Request production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) in the SES console for that region and choose **Transactional**. The review may take up to 96 hours. Forwarding still works in the sandbox because the forward-to address is a verified identity: with `verify_forward_to`, click the link in the verification mail SES sends to that address.
+
+**Access key tag.** The IAM console stores the access key description as a tag on the user, keyed by the key ID. If Terraform manages the user, plans show that tag being removed. This is harmless: applying drops only the label, and the key keeps working.
+
+### Why the module doesn't create SMTP credentials
+
+`aws_iam_access_key` can output `ses_smtp_password_v4`, but it puts the secret in Terraform state in plain text. Copying it to SSM does not change that. Any CI plan role that reads the state would gain access to the credentials.
+
+The consumer is a mail client, where you paste the credentials by hand anyway. An SSM parameter that nothing reads is infrastructure without a purpose. Rotation is also simpler by hand: create a new key, derive its password, update the mail client, then delete the old key.
+
+An opt-in flag, off by default, could make sense if a server-side sender ever needs it.
+
 ## Requirements
 
 | Name | Version |
